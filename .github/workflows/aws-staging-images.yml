@@ -1,0 +1,55 @@
+name: Publish AWS staging images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: aws-staging-images
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: aws-staging
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_PREFIX: ${{ vars.ECR_PREFIX }}
+      IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build server images (linux/amd64)
+        run: |
+          docker build --platform linux/amd64 --target api -t commonplan-api:build backend
+          docker build --platform linux/amd64 --target ingestion -t commonplan-ingestion:build backend
+          docker build --platform linux/amd64 -t commonplan-auth:build auth_service
+      - name: Assume staging image publisher role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ECR_PUBLISH_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Publish and print immutable image references
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          [[ "$ECR_PREFIX" =~ ^[a-z0-9]+([._/-][a-z0-9]+)*$ ]]
+          for service in api auth ingestion; do
+            repository="${ECR_PREFIX}/${service}"
+            image="${REGISTRY}/${repository}"
+            docker tag "commonplan-${service}:build" "${image}:${IMAGE_TAG}"
+            docker push "${image}:${IMAGE_TAG}"
+            digest="$(aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$IMAGE_TAG" --query 'imageDetails[0].imageDigest' --output text)"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s\n' "${image}@${digest}" >> "$GITHUB_STEP_SUMMARY"
+          done

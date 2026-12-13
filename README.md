@@ -46,6 +46,9 @@ Then open:
 
 Run the companion [`commonplan-web`](https://github.com/LeonQC/commonplan-web) repository at <http://localhost:5173>.
 
+For the AWS staging topology, image release setup, and end-to-end acceptance checks, see
+[the KEY-22 deployment runbook](docs/implementation/aws-staging.md).
+
 ## GitHub pull-request linking
 
 M7 links pull requests to issues when a PR title contains an exact item key. Local GitHub delivery requires a public forwarding URL; follow the [local GitHub webhook setup guide](docs/github-integration-local.md) for the smee daemon, environment variables, GitHub settings, and verification steps.
