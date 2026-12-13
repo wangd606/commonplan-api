@@ -35,8 +35,8 @@ class Settings(BaseSettings):
     object_storage_public_endpoint: str = "https://s3.amazonaws.com"
     object_storage_region: str = "us-east-1"
     object_storage_bucket: str = "commonplan-attachments"
-    object_storage_access_key: str = "commonplan"
-    object_storage_secret_key: str = "commonplan-local-secret"
+    object_storage_access_key: str = ""
+    object_storage_secret_key: str = ""
     attachment_upload_max_bytes: int = 25 * 1024 * 1024
     attachment_url_ttl_seconds: int = 15 * 60
     ingestion_worker_id: str = "ingestion-worker-1"

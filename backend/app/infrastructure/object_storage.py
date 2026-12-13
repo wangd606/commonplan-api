@@ -31,11 +31,16 @@ class S3ObjectStorage:
         from botocore.config import Config
 
         options = {
-            "aws_access_key_id": settings.object_storage_access_key,
-            "aws_secret_access_key": settings.object_storage_secret_key,
             "region_name": settings.object_storage_region,
             "config": Config(signature_version="s3v4", s3={"addressing_style": "path"}),
         }
+        access_key = settings.object_storage_access_key
+        secret_key = settings.object_storage_secret_key
+        if bool(access_key) != bool(secret_key):
+            raise ValueError("S3 explicit access key and secret key must be supplied together")
+        if access_key:
+            options.update(aws_access_key_id=access_key, aws_secret_access_key=secret_key)
+        # Without explicit credentials, boto3 resolves temporary ECS task-role credentials.
         self.bucket = settings.object_storage_bucket
         self.internal = boto3.client(
             "s3", endpoint_url=settings.object_storage_endpoint, **options
