@@ -46,8 +46,11 @@ Then open:
 
 Run the companion [`commonplan-web`](https://github.com/LeonQC/commonplan-web) repository at <http://localhost:5173>.
 
-For the AWS staging topology, image release setup, and end-to-end acceptance checks, see
-[the KEY-22 deployment runbook](docs/implementation/aws-staging.md).
+For the revised AWS target topology (Amplify Hosting and independently deployed services), see
+[the KEY-22 deployment design](docs/implementation/aws-deployment-design.md) and
+[architecture diagram](docs/architecture/commonplan-aws-deployment.html).
+The [original ECS staging runbook](docs/implementation/aws-staging.md) is retained as a reference for
+the existing Terraform implementation; it has not yet been adapted to the revised target.
 
 ## GitHub pull-request linking
 

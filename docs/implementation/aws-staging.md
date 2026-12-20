@@ -1,5 +1,12 @@
 # Temporary AWS staging rehearsal (KEY-22)
 
+> **Superseded topology:** the [revised KEY-22 deployment design](aws-deployment-design.md) and
+> [architecture diagram](../architecture/commonplan-aws-deployment.html) select Amplify Hosting
+> for Web and independent BFF, Business API, Auth, AI/RAG and worker/gateway deployables.
+> This runbook documents the existing all-ECS Terraform compatibility rehearsal only. It is
+> retained as a reference; implementing the revised infrastructure and service extraction is pending.
+> Do not apply either configuration as part of the design review.
+
 This is a disposable ECR → ECS Fargate → HTTPS environment. Use only staging accounts,
 DNS records and test fixtures. It runs Web, Business API/BFF, Auth, one private RDS
 PostgreSQL instance with separate API/Auth databases and owners, Valkey, and a private

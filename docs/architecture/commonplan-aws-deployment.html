@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CommonPlan · AWS deployment architecture · KEY-22</title>
+  <style>
+    :root{color-scheme:light;--ink:#13243a;--muted:#52657a;--line:#a7b5c5;--bg:#f3f6fa;--blue:#2363a5;--green:#147a68;--purple:#7545a3;--orange:#a85d16}
+    *{box-sizing:border-box}body{font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;color:var(--ink);background:var(--bg)}
+    main{max-width:1440px;margin:0 auto;padding:clamp(12px,3vw,42px)}header{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap;margin-bottom:20px}h1{font-size:clamp(25px,3vw,36px);letter-spacing:-.04em;margin:0}h2{font-size:20px;margin:0 0 4px}p{margin:4px 0;color:var(--muted)}.eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--blue);text-transform:uppercase}.pill{border:1px solid #b8c9da;border-radius:99px;padding:5px 12px;font-size:12px;font-weight:650;white-space:nowrap;background:#fff}.panel{background:#fff;border:1px solid #dce3eb;border-radius:14px;padding:clamp(12px,2vw,25px);margin-bottom:18px;box-shadow:0 4px 18px #142f4810}.diagram{width:100%;height:auto;display:block;margin:12px 0 0}.zone{fill:#fff;stroke:#9aa9ba;stroke-width:1.5}.cloud{fill:#f8fafc;stroke:#718295;stroke-width:1.8}.vpc{fill:#f3f7ff;stroke:#6792c4;stroke-width:1.5}.public{fill:#fff8e9;stroke:#c6a16b;stroke-width:1.4}.private{fill:#edf6f7;stroke:#75a79f;stroke-width:1.4}.data{fill:#f3f0fb;stroke:#aa96cd;stroke-width:1.4}.external{fill:#f8f4fd;stroke:#ac93c5;stroke-width:1.4}.node{fill:#fff;stroke:#6e91b5;stroke-width:1.5}.svc{fill:#fff;stroke:#529688;stroke-width:1.6}.pending{stroke:#ad762e;stroke-dasharray:6 4;fill:#fffdf6}.optional{stroke:#9573be;stroke-dasharray:6 4;fill:#fcfaff}.infra{fill:#fff;stroke:#a191c8;stroke-width:1.4}.title{font-size:15px;font-weight:700;fill:var(--ink)}.sub{font-size:11px;fill:var(--muted)}.label{font-size:12px;font-weight:700;fill:#3e5269;letter-spacing:.03em}.tiny{font-size:10px;fill:#52657a}.edge{stroke:#45627f;stroke-width:1.6;fill:none;marker-end:url(#arrow)}.event{stroke:#7545a3;stroke-width:1.6;stroke-dasharray:6 4;fill:none;marker-end:url(#purple-arrow)}.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-top:10px}.key{display:inline-block;width:14px;height:12px;vertical-align:middle;margin-right:5px;border:1.5px solid #529688;background:white;border-radius:3px}.key.pending{border:1.5px dashed #ad762e}.key.optional{border:1.5px dashed #9573be}.key.infra{border-color:#a191c8}.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:15px}.step{position:relative;border:1px solid #d0d9e3;border-radius:9px;padding:12px;background:#f7fafe;min-width:0}.step:not(:last-child):after{content:"→";position:absolute;right:-13px;top:37%;font-weight:700;color:var(--blue);z-index:1}.step b{display:block;font-size:13px;line-height:1.3;margin-bottom:5px}.step small{display:block;color:var(--muted);line-height:1.4}.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}.steps div{padding:13px;background:#f7fafe;border:1px solid #dce3eb;border-radius:9px}.steps b{display:block;margin-bottom:4px}.steps small{color:var(--muted)}a{color:var(--blue)}.mobile{display:none}.mobile dl{margin:0}.mobile dt{font-weight:700;margin-top:12px}.mobile dd{margin:3px 0 0;color:var(--muted)}footer{font-size:12px;color:var(--muted)}
+    @media(max-width:750px){.diagram{display:none}.mobile{display:block;margin-top:14px}.flow,.steps{grid-template-columns:1fr}.step:not(:last-child):after{content:"↓";right:50%;top:auto;bottom:-16px}.panel{margin-bottom:12px}}@media print{body{background:white}main{padding:0}.panel{box-shadow:none;break-inside:avoid}.diagram{display:block}.mobile{display:none}}
+  </style>
+</head>
+<body><main>
+  <header><div><div class="eyebrow">KEY-22 / Target deployment</div><h1>CommonPlan · AWS architecture</h1><p>Amplify frontend · independent service deployments · private data plane</p></div><span class="pill">Design only · no AWS resources created</span></header>
+  <section class="panel" aria-labelledby="topology-title">
+    <h2 id="topology-title">Deployment topology</h2><p>Ten independently released application and model workloads. Each ECS box is a separate service, not a container in one shared task.</p>
+    <svg class="diagram" viewBox="0 0 1290 780" role="img" aria-labelledby="map-title map-desc">
+      <title id="map-title">Target CommonPlan AWS deployment architecture</title><desc id="map-desc">Browser receives static web assets from Amplify outside VPC; HTTPS to ALB routes to BFF and scoped Auth and webhook endpoints. Independent ECS services reside in private subnets, use RDS, Valkey and S3, Kafka and CDC, and model gateway calls independent embedding and Runpod runtimes.</desc>
+      <defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5 0 7Z" fill="#45627f"/></marker><marker id="purple-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5 0 7Z" fill="#7545a3"/></marker></defs>
+      <!-- Network zones -->
+      <rect class="cloud" x="12" y="90" width="1040" height="668" rx="13"/><text class="label" x="32" y="114">AWS CLOUD</text>
+      <rect class="vpc" x="220" y="134" width="816" height="606" rx="14"/><text class="label" x="237" y="155">VPC · 2 AVAILABILITY ZONES</text>
+      <rect class="public" x="238" y="170" width="780" height="102" rx="8"/><text class="label" x="253" y="191">PUBLIC SUBNETS</text>
+      <rect class="private" x="238" y="289" width="780" height="305" rx="8"/><text class="label" x="253" y="311">PRIVATE APPLICATION SUBNETS · ECS FARGATE / NO PUBLIC IP</text>
+      <rect class="data" x="238" y="610" width="780" height="114" rx="8"/><text class="label" x="253" y="631">PRIVATE DATA / EVENT PLANE</text>
+      <rect class="external" x="1068" y="134" width="210" height="606" rx="11"/><text class="label" x="1082" y="155">EXTERNAL PROVIDERS</text>
+      <!-- edges behind nodes -->
+      <path class="edge" d="M405 63 H120 V153"/><text class="tiny" x="140" y="55">HTTPS · static assets</text>
+      <path class="edge" d="M515 63 V202"/><text class="tiny" x="526" y="83">HTTPS · API calls</text>
+      <path class="edge" d="M498 253 V321 H364 V337"/><text class="tiny" x="377" y="282">all app API/auth</text>
+      <path class="edge" d="M571 253 V321 H622 V337"/><text class="tiny" x="584" y="282">OAuth only</text>
+      <path class="event" d="M610 245 H784 V283 H988 V325 H880 V337"/><text class="tiny" x="795" y="281">signed webhook only (optional)</text>
+      <path class="edge" d="M466 371 H520"/><text class="tiny" x="475" y="362">token</text>
+      <path class="edge" d="M364 404 V418 H880 V404"/><text class="tiny" x="570" y="415">authorized product API</text>
+      <path class="edge" d="M880 404 V437 H622 V450"/><text class="tiny" x="742" y="433">scope + stream</text>
+      <path class="edge" d="M520 482 H466"/><text class="tiny" x="472" y="474">model</text>
+      <path class="event" d="M725 482 H778"/><text class="tiny" x="734" y="474">tools</text>
+      <path class="edge" d="M364 538 V513"/>
+      <path class="edge" d="M466 482 H483 V529 H880 V538"/><text class="tiny" x="500" y="526">embedding inference</text>
+      <path class="edge" d="M880 513 V521 H1043 V544 H1082"/>
+      <path class="edge" d="M466 465 H482 V444 H1038 V370 H1082"/><text class="tiny" x="921" y="440">generation</text>
+      <path class="edge" d="M725 351 H744 V316 H1048 V219 H1082"/><text class="tiny" x="929" y="309">OAuth HTTPS</text>
+      <path class="edge" d="M364 590 V643"/>
+      <path class="edge" d="M778 390 H747 V604 H480 V653 H466"/>
+      <path class="edge" d="M520 390 H498 V613 H480" style="marker-end:none"/>
+      <path class="edge" d="M520 500 H510 V617 H480" style="marker-end:none"/>
+      <path class="event" d="M888 708 V716 H250 V564 H265"/>
+      <path class="edge" d="M466 677 H520"/><text class="tiny" x="474" y="669">WAL</text>
+      <path class="event" d="M725 677 H778"/>
+      <!-- browser / managed edge -->
+      <rect class="node" x="405" y="12" width="220" height="51" rx="9"/><text class="title" x="515" y="32" text-anchor="middle">Browser / user</text><text class="sub" x="515" y="49" text-anchor="middle">React runs locally in browser</text>
+      <rect class="svc" x="28" y="153" width="181" height="89" rx="8"/><text class="title" x="118.5" y="177" text-anchor="middle">1 · Amplify Hosting</text><text class="sub" x="118.5" y="195" text-anchor="middle">React / Vite · static CDN</text><text class="sub" x="118.5" y="211" text-anchor="middle">app.staging.example.com</text><text class="tiny" x="118.5" y="226" text-anchor="middle">No Web ECS task</text>
+      <rect class="node" x="420" y="202" width="190" height="51" rx="7"/><text class="title" x="515" y="222" text-anchor="middle">ALB + ACM</text><text class="sub" x="515" y="239" text-anchor="middle">HTTPS 443 · scoped routes</text>
+      <rect class="node" x="830" y="202" width="170" height="51" rx="7"/><text class="title" x="915" y="222" text-anchor="middle">NAT Gateway</text><text class="sub" x="915" y="239" text-anchor="middle">Private HTTPS egress</text>
+      <rect class="node" x="28" y="278" width="181" height="67" rx="7"/><text class="title" x="118.5" y="301" text-anchor="middle">Route 53 + DNS</text><text class="sub" x="118.5" y="318" text-anchor="middle">app → Amplify</text><text class="sub" x="118.5" y="333" text-anchor="middle">api/auth → ALB</text>
+      <rect class="node" x="28" y="360" width="181" height="67" rx="7"/><text class="title" x="118.5" y="383" text-anchor="middle">ECR</text><text class="sub" x="118.5" y="400" text-anchor="middle">Versioned backend images</text><text class="sub" x="118.5" y="415" text-anchor="middle">GitHub → CI → digest</text>
+      <rect class="node" x="28" y="442" width="181" height="68" rx="7"/><text class="title" x="118.5" y="466" text-anchor="middle">Secrets / CloudWatch</text><text class="sub" x="118.5" y="483" text-anchor="middle">Per-service IAM &amp; secret</text><text class="sub" x="118.5" y="498" text-anchor="middle">Logs · metrics · traces</text>
+      <rect class="infra" x="28" y="526" width="181" height="68" rx="7"/><text class="title" x="118.5" y="550" text-anchor="middle">Private S3</text><text class="sub" x="118.5" y="567" text-anchor="middle">Original files / artifacts</text><text class="sub" x="118.5" y="582" text-anchor="middle">Signed browser URLs</text>
+      <!-- independent application services -->
+      <rect class="svc pending" x="265" y="337" width="201" height="67" rx="8"/><text class="title" x="365.5" y="358" text-anchor="middle">2 · Web BFF</text><text class="sub" x="365.5" y="376" text-anchor="middle">Cookie · CSRF · proxy</text><text class="sub" x="365.5" y="392" text-anchor="middle">Extract from API</text>
+      <rect class="svc" x="520" y="337" width="205" height="67" rx="8"/><text class="title" x="622.5" y="358" text-anchor="middle">3 · Auth Service</text><text class="sub" x="622.5" y="376" text-anchor="middle">Identity · JWT · refresh</text><text class="sub" x="622.5" y="392" text-anchor="middle">Private token API / JWKS</text>
+      <rect class="svc" x="778" y="337" width="221" height="67" rx="8"/><text class="title" x="888.5" y="358" text-anchor="middle">4 · Business API</text><text class="sub" x="888.5" y="376" text-anchor="middle">Product modules · ACL</text><text class="sub" x="888.5" y="392" text-anchor="middle">Durable index intent</text>
+      <rect class="svc" x="265" y="450" width="201" height="63" rx="8"/><text class="title" x="365.5" y="471" text-anchor="middle">7 · Model Gateway</text><text class="sub" x="365.5" y="488" text-anchor="middle">LiteLLM · private route</text><text class="sub" x="365.5" y="503" text-anchor="middle">Aliases / provider secrets</text>
+      <rect class="svc pending" x="520" y="450" width="205" height="63" rx="8"/><text class="title" x="622.5" y="471" text-anchor="middle">6 · AI/RAG Service</text><text class="sub" x="622.5" y="488" text-anchor="middle">LangGraph · planner · search</text><text class="sub" x="622.5" y="503" text-anchor="middle">Extract from API</text>
+      <rect class="svc optional" x="778" y="450" width="221" height="63" rx="8"/><text class="title" x="888.5" y="471" text-anchor="middle">8 · MCP Gateway</text><text class="sub" x="888.5" y="488" text-anchor="middle">Separate tool security boundary</text><text class="sub" x="888.5" y="503" text-anchor="middle">Optional · no tools yet</text>
+      <rect class="svc" x="265" y="538" width="201" height="52" rx="8"/><text class="title" x="365.5" y="559" text-anchor="middle">5 · Ingestion Worker</text><text class="sub" x="365.5" y="576" text-anchor="middle">Scheduler + Kafka consumer</text>
+      <rect class="infra" x="520" y="538" width="205" height="52" rx="7"/><text class="title" x="622.5" y="559" text-anchor="middle">ElastiCache Valkey</text><text class="sub" x="622.5" y="576" text-anchor="middle">Session / bounded cache</text>
+      <rect class="svc optional" x="778" y="538" width="221" height="52" rx="8"/><text class="title" x="888.5" y="559" text-anchor="middle">9 · Qwen / TEI</text><text class="sub" x="888.5" y="576" text-anchor="middle">Separate CPU/GPU runtime · TBD</text>
+      <!-- Data plane -->
+      <rect class="infra" x="265" y="643" width="201" height="65" rx="8"/><text class="title" x="365.5" y="664" text-anchor="middle">RDS PostgreSQL</text><text class="sub" x="365.5" y="682" text-anchor="middle">Business + Auth + BFF roles</text><text class="sub" x="365.5" y="697" text-anchor="middle">pgvector / jobs / outbox</text>
+      <rect class="infra" x="520" y="643" width="205" height="65" rx="8"/><text class="title" x="622.5" y="664" text-anchor="middle">Debezium CDC</text><text class="sub" x="622.5" y="682" text-anchor="middle">Connector deployment</text><text class="sub" x="622.5" y="697" text-anchor="middle">Logical WAL → outbox</text>
+      <rect class="infra" x="778" y="643" width="221" height="65" rx="8"/><text class="title" x="888.5" y="664" text-anchor="middle">Kafka-compatible broker</text><text class="sub" x="888.5" y="682" text-anchor="middle">Knowledge topic · offsets</text><text class="sub" x="888.5" y="697" text-anchor="middle">Retry / DLQ</text>
+      <!-- External providers -->
+      <rect class="node" x="1082" y="189" width="181" height="60" rx="7"/><text class="title" x="1172.5" y="213" text-anchor="middle">Google OAuth</text><text class="sub" x="1172.5" y="231" text-anchor="middle">External identity provider</text>
+      <rect class="node" x="1082" y="340" width="181" height="60" rx="7"/><text class="title" x="1172.5" y="364" text-anchor="middle">10 · Runpod Serverless</text><text class="sub" x="1172.5" y="382" text-anchor="middle">Generation model · scale to zero</text>
+      <rect class="node optional" x="1082" y="514" width="181" height="60" rx="7"/><text class="title" x="1172.5" y="538" text-anchor="middle">Approved MCP tools</text><text class="sub" x="1172.5" y="556" text-anchor="middle">Future GitHub / Slack / others</text>
+    </svg>
+    <div class="mobile"><dl><dt>Public edge</dt><dd>Browser → Amplify Hosting (1) for static React; browser → ALB for HTTPS API and narrowly scoped OAuth/webhook routes.</dd><dt>Private ECS services</dt><dd>Web BFF (2) → Auth (3) and Business API (4) → AI/RAG (6). Ingestion Worker (5) and AI/RAG call Model Gateway (7); optional MCP Gateway (8) handles approved tools.</dd><dt>Independent model runtimes</dt><dd>Qwen/TEI embedding (9), placement to benchmark; external Runpod Serverless generation (10).</dd><dt>Private data / event plane</dt><dd>RDS + pgvector, Valkey, private S3, Debezium and Kafka. Route 53, ECR, Secrets Manager and CloudWatch provide managed support.</dd></dl></div>
+    <div class="legend"><span><i class="key"></i>Existing runtime / planned cloud deployment</span><span><i class="key pending"></i>Extraction required</span><span><i class="key optional"></i>Optional / placement pending</span><span><i class="key infra"></i>Infrastructure</span><span>Solid: synchronous / data access · Dashed: async or optional routes. External arrows are logical calls; private egress uses NAT.</span></div>
+  </section>
+  <section class="panel"><h2>Offline ingestion · event chain</h2><p>Latest coalesced indexing design. Scheduler and consumer use separate responsibilities within the worker; scheduler can become an independent deployable later.</p><div class="flow">
+    <div class="step"><b>Business API</b><small>Commit product data + durable index job; attachment outbox directly.</small></div>
+    <div class="step"><b>Scheduler</b><small>Debounce; atomically emit knowledge.index.requested to outbox.</small></div>
+    <div class="step"><b>Debezium → Kafka</b><small>Committed WAL; durable topic, consumer offsets and retry/DLQ.</small></div>
+    <div class="step"><b>Ingestion consumer</b><small>Generation/lease checks, parse/render, chunk; Model Gateway → TEI.</small></div>
+    <div class="step"><b>RDS / pgvector</b><small>Publish index atomically; ACK after success.</small></div>
+  </div></section>
+  <section class="panel"><h2>Online answer · request chain</h2><div class="flow">
+    <div class="step"><b>React → BFF</b><small>Cookie-only target; refresh managed server-side.</small></div>
+    <div class="step"><b>Business API</b><small>Verify access token and workspace/team policy.</small></div>
+    <div class="step"><b>AI/RAG Service</b><small>Planner, AnswerGraph, internal knowledge tool and ACL-filtered RetrievalGraph.</small></div>
+    <div class="step"><b>Model Gateway</b><small>Query embedding → TEI; generation → Runpod. Optional MCP is separate.</small></div>
+    <div class="step"><b>Cited response</b><small>SSE progress and answer pass back via API and BFF.</small></div>
+  </div></section>
+  <section class="panel"><h2>Staged deployment</h2><div class="steps"><div><b>A · Core rehearsal</b><small>Amplify + existing API/BFF + Auth; RDS, Valkey, S3. No RAG, broker or model costs. Revised IaC pending.</small></div><div><b>B · Split core</b><small>Extract BFF; browser no longer accesses Business API or holds JWT. Separate vault and service roles.</small></div><div><b>C · RAG extension</b><small>Extract AI/RAG; add worker, CDC/Kafka, gateway and model runtimes. Enable MCP only with tools; SQS deferred.</small></div></div></section>
+  <footer>KEY-22 · <a href="../implementation/aws-deployment-design.md">Detailed design and release plan</a> · <a href="../implementation/aws-staging.md">Historical all-ECS runbook</a></footer>
+</main></body></html>
