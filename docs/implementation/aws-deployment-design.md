@@ -127,4 +127,3 @@ Infrastructure implementation and cloud smoke tests are the next delivery, not c
 - [Amplify Hosting build settings](https://docs.aws.amazon.com/amplify/hosting/userguide/build-settings.html)
 - [Amplify SPA redirect/rewrite examples](https://docs.aws.amazon.com/amplify/hosting/userguide/redirect-rewrite-examples.html)
 - [Amplify custom domains](https://docs.aws.amazon.com/amplify/hosting/userguide/custom-domains.html)
-
