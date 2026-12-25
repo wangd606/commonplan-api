@@ -49,8 +49,8 @@ Run the companion [`commonplan-web`](https://github.com/LeonQC/commonplan-web) r
 For the revised AWS target topology (Amplify Hosting and independently deployed services), see
 [the KEY-22 deployment design](docs/implementation/aws-deployment-design.md) and
 [architecture diagram](docs/architecture/commonplan-aws-deployment.html).
-The [original ECS staging runbook](docs/implementation/aws-staging.md) is retained as a reference for
-the existing Terraform implementation; it has not yet been adapted to the revised target.
+See the [staging runbook](docs/implementation/aws-staging.md) for the split topology and
+offline checks. The core profile intentionally disables retrieval until its dependencies are ready.
 
 ## GitHub pull-request linking
 

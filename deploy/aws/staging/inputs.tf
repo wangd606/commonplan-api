@@ -45,7 +45,7 @@ variable "domain" {
 }
 
 variable "certificate_arn" {
-  description = "Existing issued ACM certificate in this region/account, covering all three hostnames."
+  description = "Existing issued ACM certificate in this region/account covering api and auth."
   type        = string
 }
 
@@ -63,9 +63,12 @@ variable "ingress_cidrs" {
 variable "images" {
   description = "Digest-pinned staging ECR images. Leave null for infrastructure only."
   type = object({
-    api  = string
-    auth = string
-    web  = string
+    api       = string
+    auth      = string
+    bff       = string
+    rag       = string
+    ingestion = string
+    gateway   = string
   })
   default = null
   validation {
@@ -92,16 +95,38 @@ provider "aws" {
 
 locals {
   hostnames = {
-    web  = "web.${var.domain}"
+    web  = "app.${var.domain}"
     api  = "api.${var.domain}"
     auth = "auth.${var.domain}"
   }
-  origins = { for name, host in local.hostnames : name => "https://${host}" }
-  ports   = { web = 80, api = 8000, auth = 8001 }
+  origins      = { for name, host in local.hostnames : name => "https://${host}" }
+  public_ports = { bff = 8000, auth = 8001 }
+  ports = merge(local.public_ports, { api = 8000, rag = 8002 },
+  var.enable_ingestion ? { ingestion = 0, gateway = 4000 } : {})
+}
+
+variable "enable_ingestion" {
+  description = "Only with an existing private Kafka broker, configured CDC and a reachable pinned TEI endpoint."
+  type        = bool
+  default     = false
+}
+
+variable "kafka_bootstrap" {
+  type    = string
+  default = ""
+}
+
+variable "tei_openai_url" {
+  type    = string
+  default = ""
 }
 
 resource "terraform_data" "guardrails" {
   lifecycle {
+    precondition {
+      condition     = !var.enable_ingestion || (var.kafka_bootstrap != "" && startswith(var.tei_openai_url, "https://"))
+      error_message = "Provide a private TLS Kafka bootstrap address and a trusted HTTPS TEI endpoint."
+    }
     precondition {
       condition     = !var.start_services || var.images != null
       error_message = "Configure digest-pinned images before starting services."

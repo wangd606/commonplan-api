@@ -28,6 +28,14 @@ def main():
                 conn.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(database), sql.Identifier(owner)))
             conn.execute(sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(database)))
     with psycopg.connect(dbname="commonplan_api", **settings) as conn:
+        for role in ("bff", "rag"):
+            user = f"commonplan_{role}"
+            if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (user,)).fetchone():
+                conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                    sql.Identifier(user), sql.Literal(os.environ[role.upper() + "_DATABASE_PASSWORD"])
+                ))
+            conn.execute(sql.SQL("GRANT CONNECT ON DATABASE commonplan_api TO {}").format(sql.Identifier(user)))
+            conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(user)))
         conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         conn.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
         conn.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")

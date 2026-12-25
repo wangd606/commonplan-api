@@ -42,16 +42,29 @@ def seed(config, google):
             raise SystemExit("Secrets already seeded without Google. For this disposable test, reseed in a fresh stack.")
         print("Staging secrets already seeded; no credentials were changed.")
         return
-    shared = next(iter(values.values()))["internal_client_secret"] if values else secrets.token_hex(32)
+    shared = next((v["internal_client_secret"] for v in values.values() if "internal_client_secret" in v), secrets.token_hex(32))
+    retrieval = next((v["retrieval_secret"] for v in values.values() if "retrieval_secret" in v), secrets.token_hex(32))
     with tempfile.TemporaryDirectory(prefix="commonplan-staging-") as tmp:
         work = Path(tmp)
         if "api" not in values:
             values["api"] = {
                 "database_password": secrets.token_hex(24),
-                "internal_client_secret": shared,
-                "bff_encryption_secret": secrets.token_hex(32),
+                "retrieval_secret": retrieval,
             }
             put_secret(region, ids["api"], values["api"], work)
+        if "bff" not in values:
+            put_secret(region, ids["bff"], {
+                "database_password": secrets.token_hex(24),
+                "internal_client_secret": shared,
+                "bff_encryption_secret": secrets.token_hex(32),
+            }, work)
+        if "rag" not in values:
+            put_secret(region, ids["rag"], {
+                "database_password": secrets.token_hex(24),
+                "retrieval_secret": retrieval,
+                "gateway_key": "sk-" + secrets.token_hex(32),
+                "tei_key": getpass.getpass("External TEI API key (blank if not using ingestion): ").strip(),
+            }, work)
         if "auth" not in values:
             google_id = getpass.getpass("Staging Google client ID: ").strip() if google else ""
             google_secret = getpass.getpass("Staging Google client secret: ").strip() if google else ""
@@ -82,7 +95,9 @@ def put_secret(region, arn, value, work):
 
 def setup(config, mode):
     region, cluster = config["region"], config["cluster"]
-    names = ("bootstrap", "api-migrate", "auth-migrate") if mode == "initialize" else ("api-migrate", "auth-migrate")
+    names = ("api-migrate", "auth-migrate", "grants")
+    if mode == "initialize":
+        names = ("bootstrap", *names)
     if any(name not in config["tasks"] for name in names):
         raise SystemExit("No setup task definitions. Apply with release.tfvars before running setup.")
     for name in names:
@@ -109,7 +124,7 @@ def setup(config, mode):
 
 def smoke(config):
     region, cluster = config["region"], config["cluster"]
-    if set(config["services"]) != {"api", "auth", "web"}:
+    if set(config["services"]) not in ({"api", "auth", "bff", "rag"}, {"api", "auth", "bff", "rag", "ingestion", "gateway"}):
         raise SystemExit("Apply the release and start services before smoke testing.")
     details = aws(region, "ecs", "describe-services", "--cluster", cluster, "--services", *config["services"].values())
     services = {item["serviceName"]: item for item in details["services"]}
@@ -142,6 +157,14 @@ def smoke(config):
     check(urls["auth"] + "/internal/auth/login", 404, "POST", b"{}")
 
 
+def checked_stack():
+    config = tf_output("ecs")
+    account = aws(config["region"], "sts", "get-caller-identity")["Account"]
+    if account != config["account_id"]:
+        raise SystemExit("Selected AWS account does not match the temporary staging Terraform state.")
+    return config
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["seed", "initialize", "migrate", "smoke"])
@@ -149,10 +172,7 @@ def main():
     args = parser.parse_args()
     if args.google and args.action != "seed":
         parser.error("--google is only valid for seed")
-    config = tf_output("ecs")
-    account = aws(config["region"], "sts", "get-caller-identity")["Account"]
-    if account != config["account_id"]:
-        raise SystemExit("Selected AWS account does not match the temporary staging Terraform state.")
+    config = checked_stack()
     if args.action == "seed":
         seed(config, args.google)
     elif args.action in ("initialize", "migrate"):

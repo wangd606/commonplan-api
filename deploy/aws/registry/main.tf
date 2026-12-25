@@ -39,7 +39,7 @@ provider "aws" {
 }
 
 resource "aws_ecr_repository" "image" {
-  for_each             = toset(["api", "auth", "ingestion", "web"])
+  for_each             = toset(["api", "auth", "ingestion", "bff", "rag", "gateway"])
   name                 = "${var.name}/${each.key}"
   image_tag_mutability = "IMMUTABLE"
   # Dedicated disposable repositories: registry destroy also deletes images.

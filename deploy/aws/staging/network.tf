@@ -91,7 +91,7 @@ resource "aws_vpc_security_group_ingress_rule" "https" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_target" {
-  for_each                     = local.ports
+  for_each                     = local.public_ports
   security_group_id            = aws_security_group.alb.id
   referenced_security_group_id = aws_security_group.service[each.key].id
   from_port                    = each.value
@@ -100,7 +100,7 @@ resource "aws_vpc_security_group_egress_rule" "alb_target" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "target" {
-  for_each                     = local.ports
+  for_each                     = local.public_ports
   security_group_id            = aws_security_group.service[each.key].id
   referenced_security_group_id = aws_security_group.alb.id
   from_port                    = each.value
@@ -108,11 +108,21 @@ resource "aws_vpc_security_group_ingress_rule" "target" {
   ip_protocol                  = "tcp"
 }
 
-resource "aws_vpc_security_group_ingress_rule" "private_auth" {
-  security_group_id            = aws_security_group.service["auth"].id
-  referenced_security_group_id = aws_security_group.service["api"].id
-  from_port                    = 8001
-  to_port                      = 8001
+resource "aws_vpc_security_group_ingress_rule" "internal" {
+  for_each = merge({
+    bff_api  = ["bff", "api"]
+    bff_auth = ["bff", "auth"]
+    api_auth = ["api", "auth"]
+    api_rag  = ["api", "rag"]
+    rag_auth = ["rag", "auth"]
+    }, var.enable_ingestion ? {
+    rag_gateway    = ["rag", "gateway"]
+    worker_gateway = ["ingestion", "gateway"]
+  } : {})
+  security_group_id            = aws_security_group.service[each.value[1]].id
+  referenced_security_group_id = aws_security_group.service[each.value[0]].id
+  from_port                    = local.ports[each.value[1]]
+  to_port                      = local.ports[each.value[1]]
   ip_protocol                  = "tcp"
 }
 
@@ -124,7 +134,7 @@ resource "aws_vpc_security_group_egress_rule" "tasks" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "postgres" {
-  for_each                     = toset(["api", "auth"])
+  for_each                     = setsubtract(toset(keys(local.ports)), ["gateway"])
   security_group_id            = aws_security_group.data.id
   referenced_security_group_id = aws_security_group.service[each.key].id
   from_port                    = 5432
@@ -148,13 +158,13 @@ resource "aws_lb" "staging" {
 }
 
 resource "aws_lb_target_group" "service" {
-  for_each    = local.ports
+  for_each    = local.public_ports
   port        = each.value
   protocol    = "HTTP"
   target_type = "ip"
   vpc_id      = aws_vpc.staging.id
   health_check {
-    path                = each.key == "web" ? "/" : "/health"
+    path                = "/health"
     matcher             = "200"
     interval            = 15
     healthy_threshold   = 2
@@ -178,17 +188,16 @@ resource "aws_lb_listener" "https" {
   }
 }
 
-resource "aws_lb_listener_rule" "web_api" {
-  for_each     = toset(["web", "api"])
+resource "aws_lb_listener_rule" "bff" {
   listener_arn = aws_lb_listener.https.arn
-  priority     = each.key == "web" ? 10 : 20
+  priority     = 20
   action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.service[each.key].arn
+    target_group_arn = aws_lb_target_group.service["bff"].arn
   }
   condition {
     host_header {
-      values = [local.hostnames[each.key]]
+      values = [local.hostnames.api]
     }
   }
 }
@@ -213,7 +222,7 @@ resource "aws_lb_listener_rule" "auth" {
 }
 
 resource "aws_route53_record" "service" {
-  for_each = local.hostnames
+  for_each = { for key, value in local.hostnames : key => value if key != "web" }
   zone_id  = var.zone_id
   name     = each.value
   type     = "A"
@@ -229,8 +238,9 @@ resource "aws_service_discovery_private_dns_namespace" "staging" {
   vpc  = aws_vpc.staging.id
 }
 
-resource "aws_service_discovery_service" "auth" {
-  name = "auth"
+resource "aws_service_discovery_service" "private" {
+  for_each = setsubtract(toset(keys(local.ports)), ["ingestion"])
+  name     = each.key
   dns_config {
     namespace_id = aws_service_discovery_private_dns_namespace.staging.id
     dns_records {

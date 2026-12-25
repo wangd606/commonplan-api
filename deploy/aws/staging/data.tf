@@ -79,7 +79,7 @@ resource "aws_s3_bucket_cors_configuration" "attachments" {
 }
 
 resource "aws_secretsmanager_secret" "app" {
-  for_each                = toset(["api", "auth"])
+  for_each                = toset(["api", "auth", "bff", "rag"])
   name_prefix             = "${var.name}/${each.key}-"
   recovery_window_in_days = 0
   depends_on              = [terraform_data.guardrails]

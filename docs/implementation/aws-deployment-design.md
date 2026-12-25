@@ -1,7 +1,7 @@
 # KEY-22 · AWS deployment design (revised)
 
-Status: **design only; no AWS resources created**. This supersedes the all-ECS Web topology in the
-original [temporary ECS rehearsal](aws-staging.md). [Open the deployment architecture diagram](../architecture/commonplan-aws-deployment.html).
+Status: **split runtime and offline deployment configuration; no AWS resources created**.
+See the [temporary ECS rehearsal](aws-staging.md) and [deployment diagram](../architecture/commonplan-aws-deployment.html).
 
 ## 1. Architecture decision
 
@@ -10,25 +10,29 @@ and serve its static output over HTTPS/CDN; do not provision a Web ECS task, Cog
 or a second backend. Keep CommonPlan's own Auth Service. Use ECS Fargate for private CPU application
 services, ECR for their immutable images, and independently deployed model runtimes. ECS is the
 initial alternative to the reference project's Kubernetes/EKS deployment, not an instruction to
-combine services in a single task. Multiple deployables may share a Git repository or build image;
-each must have its own runtime command, task definition, service identity, scaling and rollback.
+combine services in a single task. BFF, API, RAG and ingestion share a repository and Dockerfile
+but have distinct build targets. Each service has its own runtime command, task definition,
+service identity, scaling and rollback.
 
 ## 2. Independent application deployables
 
-The target has ten application/model deployables. The worker's scheduler remains a lightweight
+The target has ten application/model deployables. KEY-22 ships release scripts for **seven**:
+Amplify Web and six ECS services (four core, two optional). See [per-service commands and rollback](aws-staging.md#4-rehearse-a-rollout-and-rollback).
+MCP, TEI and Runpod are outside this stack. Kafka and Debezium are separately managed dependencies.
+The worker's scheduler remains a lightweight
 thread initially; an eleventh scheduler deployable is an optional future extraction.
 
 | # | Deployable | Target platform | Responsibility and service boundary | Readiness / rehearsal |
 |---|---|---|---|---|
-| 1 | React Web | Amplify Hosting | Static SPA; browser calls BFF, never private services | Web exists; hosting configuration pending; core |
-| 2 | Web BFF | ECS service | Browser cookies, CSRF, session vault, refresh, proxy product APIs and streaming answers | Extraction pending; core uses existing combined API/BFF |
+| 1 | React Web | Amplify Hosting | Static SPA; browser calls BFF, never private services | Manual Amplify release; core |
+| 2 | Web BFF | ECS service | Browser cookies, CSRF, session vault, refresh, proxy product APIs and streaming answers | Independent `app.bff:app`; core |
 | 3 | Auth Service | ECS service | Credentials, Google OAuth, JWT/JWKS, refresh rotation, Auth DB | Independent today; core |
-| 4 | Business API | ECS service | Product CRUD, resource authorization, webhook validation, business DB and durable index intent | Independent after BFF/RAG extraction; core |
+| 4 | Business API | ECS service | Product CRUD, resource authorization, webhook validation, business DB and durable index intent | Independent `app.main:app`; core |
 | 5 | Ingestion Worker | ECS service | Schedule due index jobs, consume Kafka, Docling, embeddings, index publication and DLQ | Independent process today; RAG stage only |
-| 6 | AI/RAG Service | ECS service | AnswerGraph/Planner, RetrievalGraph, tool registry, ACL-filtered retrieval, citations and SSE | Currently embedded in Business API; extraction pending; RAG stage |
+| 6 | AI/RAG Service | ECS service | AnswerGraph/Planner, RetrievalGraph, tool registry, ACL-filtered retrieval, citations and NDJSON | Independent `app.ai_rag:app`; routes enabled with ingestion |
 | 7 | Model Gateway | ECS service | LiteLLM model aliases, credentials, routing, budgets/telemetry; no corpus access | Independent today; RAG stage |
 | 8 | MCP Tool Gateway | Separate ECS service | Tool discovery, credential/scope enforcement, allowlists, audit | Empty optional gateway already deployable; enable only when reviewed tools exist |
-| 9 | Embedding Runtime | Independent TEI deployment (CPU ECS benchmark first; external GPU alternative) | Pinned Qwen3-Embedding-0.6B, 1024-dimensional profile | Local TEI exists; cloud capacity/location must be benchmarked; RAG stage |
+| 9 | Embedding Runtime | Existing external HTTPS TEI endpoint for staging | Pinned Qwen3-Embedding-0.6B, 1024-dimensional profile | Local TEI exists; cloud capacity/location must be benchmarked; RAG stage |
 | 10 | Generation Runtime | Runpod Serverless | Qwen/vLLM generation inference, separately scalable, scale-to-zero configuration | External endpoint/configuration required; RAG stage |
 
 No separate ECS service is needed per Issue, Team, Project, Summary, or other product module.
@@ -38,17 +42,22 @@ optional later model runtime, not part of the ten-unit baseline.
 
 ## 3. Public edge and private network
 
+The [interactive overview](../architecture/commonplan-aws-deployment.html) distinguishes DNS
+resolution from HTTPS traffic. Route 53 is an existing public zone, not a reverse proxy.
+ECS tasks use the shared NAT Gateway for public endpoints including Google, public TEI,
+S3, ECR, Secrets Manager and CloudWatch Logs. Browser uploads go directly to S3.
+Private RDS, Valkey and private broker connections do not use NAT.
+
 - `app.staging.example.com` → Amplify Hosting (managed HTTPS and CDN). This is outside the VPC.
 - `api.staging.example.com` → internet-facing ALB in two public subnets, ACM TLS on 443.
   Target `/api/v1/*`, browser `/auth/*` and answer streaming go only to the BFF; no direct browser
-  access to Business API or AI/RAG. In the compatibility rehearsal the combined API/BFF handles them.
+  access to Business API or AI/RAG.
 - `auth.staging.example.com` → same ALB; only the necessary Google OAuth start/callback paths on
   Auth Service are allowed, with other paths denied. The existing callback is
   `/auth/google/callback`; register the exact staging URI. Verify BFF completion and redirect to
   the app origin. The private Auth token/JWKS endpoints are not exposed via the public ALB.
-- A narrowly scoped `POST` GitHub webhook route on the API host may target Business API directly;
-  verify signature, delivery identity and allowed repository/workspace. Do not attach an ordinary
-  public Business API target rule. Keep this route disabled until GitHub testing is needed.
+- The BFF forwards only `POST /webhooks/github` to the Business API webhook handler, preserving the
+  signed body and GitHub headers. Business API verifies the signature, delivery identity and scope.
 - ECS tasks run without public IPs in private subnets; service discovery (Cloud Map / ECS Service
   Connect) and security groups permit only required service-to-service traffic. ALB targets only
   public entrypoint services on protected ports. Use an egress NAT for temporary staging and evaluate
@@ -56,9 +65,8 @@ optional later model runtime, not part of the ten-unit baseline.
 - Staging Web and API custom domains share a registrable domain. Set explicit allowed Web origin,
   credentials-enabled CORS (never wildcard), secure HttpOnly host-bound BFF cookie, appropriate
   SameSite and CSRF protection. Browser fetches must use credentials; test reload, login, cancellation,
-  refresh, logout and SSE through ALB. In the target, JavaScript receives no access or refresh token;
-  BFF calls internal APIs with access tokens. The current compatibility flow still returns the
-  short-lived access token to React in memory and must be labelled as such until extraction.
+  refresh, logout and NDJSON through ALB. JavaScript receives no access or refresh token;
+  BFF calls internal APIs with access tokens.
 - Private S3 attachments are uploaded/downloaded directly by the browser using short-lived signed URLs
   obtained through authorized API calls; limit bucket CORS to the exact Web origin, never public ACLs.
 
@@ -79,8 +87,7 @@ Attachments enqueue their original upload/delete events. Debezium publishes comm
 Kafka, then the worker validates generation and dispatch identity, claims the compute lease, parses
 or renders, chunks, calls Model Gateway for embeddings, and transactionally publishes the corpus.
 Offset acknowledgement follows successful processing; retries/DLQ preserve failure visibility.
-This represents the latest debounce PR #13 design, not functionality bundled into the earlier
-KEY-22 Terraform branch. Reconcile compatible migration and image revisions before enabling it.
+This branch includes the coalescing code from PR #13. Run migration 0026 before switching the BFF.
 
 Online: Browser → BFF → Business API (checks access token and workspace/team scope) → AI/RAG Service.
 AI/RAG accepts only authenticated service requests with caller/scope context and applies ACL filters
@@ -93,19 +100,16 @@ not access the product database. Stream answer progress and citations back throu
 
 1. **Offline design (this update):** review these boundaries, diagram, build/route contracts and prior
    Terraform. No resource creation, deploy, provider provisioning or migration execution.
-2. **Core rehearsal:** adapt existing Terraform to remove the Web target/service/image and its ECR
-   repository; configure Amplify Hosting from the Web repo with public `VITE_API_BASE_URL` and
+2. **Core rehearsal:** use Amplify Hosting with a manual static build from the Web repo and public `VITE_API_BASE_URL` and
    `VITE_AUTH_BASE_URL` set to the public API/BFF origin; `pnpm install --frozen-lockfile`, `pnpm build`,
    publish `dist`, configure SPA fallback to `index.html` and exact CORS allowed origin. Use pinned Git
-   revision, custom domain, HTTPS, staging-only access and no secrets in Vite variables. Retain
-   existing combined API/BFF and independent Auth until BFF extraction is implemented; no AI runtime,
-   CDC or broker yet. Provision only in a later explicitly authorized session.
-3. **Split core:** extract BFF runtime, route product traffic through it, own the vault separately,
-   migrate clients to cookie-only session. Validate closed direct Business API routes, token checks,
+   revision, custom domain, HTTPS, staging-only access and no secrets in Vite variables. The core
+   starts BFF, API, Auth and AI/RAG separately, with retrieval disabled until dependencies are available.
+3. **Verify split core:** run the vault and read-only corpus grants after migration. Validate closed direct Business API routes, token checks,
    streaming passthrough, OAuth success/cancel and unauthorized denial. Each service has a separate
    task definition, IAM task role, health check, immutable image digest and log stream.
-4. **RAG extension:** split AI/RAG into its own internal HTTP/streaming service, deploy worker,
-   Debezium/broker, Model Gateway and embedding runtime; enable Runpod generation only when needed.
+4. **RAG extension:** enable worker and Model Gateway, configure external Debezium/broker and
+   embedding runtime. The staging image supports extraction only; Runpod generation remains separate.
    Validate one structured update and one file end-to-end, then ACL-filtered Retrieval Lab and all
    AnswerGraph branches. Keep MCP disabled until an approved tool is available. SQS follow-up is
    deliberately out of scope.
@@ -117,10 +121,10 @@ not access the product database. Stream answer progress and citations back throu
    Runpod endpoint idle/disabled as intended. Zero ECS tasks alone does not eliminate infrastructure
    costs; do not keep full RAG services running for a core rehearsal.
 
-The existing `deploy/aws/` Terraform and scripts implement the **original all-ECS rehearsal** and are
-preserved as a verified reference. They do not yet implement Amplify, the BFF/AI service extraction,
-or the expanded target deployment; do not run their apply commands expecting this new topology.
-Infrastructure implementation and cloud smoke tests are the next delivery, not claimed by this doc.
+The `deploy/aws/` configuration includes Amplify, four core services and an optional ingestion
+profile. It does not provision external Kafka, Debezium, TEI, Runpod or MCP. Cloud smoke testing
+remains outstanding. Local Compose uses the same application entrypoints but shares a development
+PostgreSQL credential by default; AWS grants BFF and RAG separate table-level permissions.
 
 ### AWS references
 

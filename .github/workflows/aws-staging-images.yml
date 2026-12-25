@@ -2,6 +2,13 @@ name: Publish AWS staging images
 
 on:
   workflow_dispatch:
+    inputs:
+      service:
+        description: Service to publish (all for the first release)
+        type: choice
+        required: true
+        default: all
+        options: [all, api, auth, bff, rag, ingestion, gateway]
 
 permissions:
   contents: read
@@ -21,15 +28,19 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION }}
       ECR_PREFIX: ${{ vars.ECR_PREFIX }}
       IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      SERVICE: ${{ inputs.service }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Build server images (linux/amd64)
         run: |
-          docker build --platform linux/amd64 --target api -t commonplan-api:build backend
-          docker build --platform linux/amd64 --target ingestion -t commonplan-ingestion:build backend
-          docker build --platform linux/amd64 -t commonplan-auth:build auth_service
+          set -euo pipefail
+          [[ "$SERVICE" =~ ^(all|api|auth|bff|rag|ingestion|gateway)$ ]]
+          for service in api auth bff rag ingestion gateway; do
+            if [[ "$SERVICE" != all && "$SERVICE" != "$service" ]]; then continue; fi
+            python3 deploy/aws/release.py build-image "$service" "commonplan-${service}:build"
+          done
       - name: Assume staging image publisher role
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -44,7 +55,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$ECR_PREFIX" =~ ^[a-z0-9]+([._/-][a-z0-9]+)*$ ]]
-          for service in api auth ingestion; do
+          for service in api auth bff rag ingestion gateway; do
+            if [[ "$SERVICE" != all && "$SERVICE" != "$service" ]]; then continue; fi
             repository="${ECR_PREFIX}/${service}"
             image="${REGISTRY}/${repository}"
             docker tag "commonplan-${service}:build" "${image}:${IMAGE_TAG}"
