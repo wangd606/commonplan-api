@@ -46,6 +46,12 @@ Then open:
 
 Run the companion [`commonplan-web`](https://github.com/LeonQC/commonplan-web) repository at <http://localhost:5173>.
 
+For the revised AWS target topology (Amplify Hosting and independently deployed services), see
+[the KEY-22 deployment design](docs/implementation/aws-deployment-design.md) and
+[architecture diagram](docs/architecture/commonplan-aws-deployment.html).
+See the [staging runbook](docs/implementation/aws-staging.md) for the split topology and
+offline checks. The core profile intentionally disables retrieval until its dependencies are ready.
+
 ## GitHub pull-request linking
 
 M7 links pull requests to issues when a PR title contains an exact item key. Local GitHub delivery requires a public forwarding URL; follow the [local GitHub webhook setup guide](docs/github-integration-local.md) for the smee daemon, environment variables, GitHub settings, and verification steps.

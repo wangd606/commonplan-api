@@ -11,3 +11,10 @@ dist/
 *.pem
 *.key
 auth_service/.local/
+**/.terraform/
+*.tfstate*
+*.tfplan
+*.auto.tfvars
+staging.tfvars
+release*.tfvars
+rollback*.tfvars
